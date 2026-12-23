@@ -1,0 +1,101 @@
+<roblox version="4">
+<Item class="Script" referent="RBX0">
+<Properties>
+<string name="Name">SistemaPortas</string>
+<bool name="Disabled">false</bool>
+<ProtectedString name="Source"><![CDATA[-- ====== COLOQUE SEUS IDs AQUI ======
+local GRUPO_ID = 0        -- ID do seu grupo
+local RANK_CABO = 3       -- número (0 a 255) do cargo Cabo no grupo
+local GAMEPASS_VIP = 0    -- ID do gamepass VIP
+-- ===================================
+
+local Players = game:GetService("Players")
+local PhysicsService = game:GetService("PhysicsService")
+local MarketplaceService = game:GetService("MarketplaceService")
+
+PhysicsService:RegisterCollisionGroup("PortaMilitar")
+PhysicsService:RegisterCollisionGroup("CaboPraCima")
+PhysicsService:CollisionGroupSetCollidable("PortaMilitar", "CaboPraCima", false)
+
+local vips = {}
+
+local function ehVIP(player)
+	if vips[player] then return true end
+	local ok, tem = pcall(function()
+		return MarketplaceService:UserOwnsGamePassAsync(player.UserId, GAMEPASS_VIP)
+	end)
+	if ok and tem then vips[player] = true end
+	return ok and tem
+end
+
+MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, id, comprou)
+	if comprou and id == GAMEPASS_VIP then vips[player] = true end
+end)
+
+local function configurarPorta(porta)
+	if not porta:IsA("BasePart") then return end
+
+	if porta.Name == "PortaVIP" then
+		porta.Color = Color3.fromRGB(255, 205, 0)
+		porta.Transparency = 0.4
+		porta.Anchored = true
+		porta.CanCollide = false
+		porta.CanTouch = true
+		porta.Touched:Connect(function(hit)
+			local char = hit:FindFirstAncestorOfClass("Model")
+			local player = char and Players:GetPlayerFromCharacter(char)
+			local hum = char and char:FindFirstChildOfClass("Humanoid")
+			if player and hum and hum.Health > 0 and not ehVIP(player) then
+				hum.Health = 0
+			end
+		end)
+
+	elseif porta.Name == "PortaMilitar" then
+		porta.Color = Color3.fromRGB(30, 170, 60)
+		porta.Transparency = 0.4
+		porta.Anchored = true
+		porta.CanCollide = true
+		porta.CollisionGroup = "PortaMilitar"
+	end
+end
+
+for _, obj in workspace:GetDescendants() do
+	configurarPorta(obj)
+end
+workspace.DescendantAdded:Connect(configurarPorta)
+
+local function aoNascer(player, char)
+	local ok, rank = pcall(function()
+		return player:GetRankInGroup(GRUPO_ID)
+	end)
+	local grupo = (ok and rank >= RANK_CABO) and "CaboPraCima" or "Default"
+
+	local function aplicar(p)
+		if p:IsA("BasePart") then p.CollisionGroup = grupo end
+	end
+	char.DescendantAdded:Connect(aplicar)
+	for _, p in char:GetDescendants() do
+		aplicar(p)
+	end
+end
+
+local function aoEntrar(player)
+	player.CharacterAdded:Connect(function(char)
+		aoNascer(player, char)
+	end)
+	if player.Character then
+		task.spawn(aoNascer, player, player.Character)
+	end
+end
+
+Players.PlayerAdded:Connect(aoEntrar)
+for _, player in Players:GetPlayers() do
+	task.spawn(aoEntrar, player)
+end
+Players.PlayerRemoving:Connect(function(player)
+	vips[player] = nil
+end)
+]]></ProtectedString>
+</Properties>
+</Item>
+</roblox>
